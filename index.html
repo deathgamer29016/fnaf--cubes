@@ -15,7 +15,6 @@
             height: 100vh; width: 100vw;
         }
         
-        /* Samsung A06 Landscape Scaling */
         canvas { 
             max-width: 100%; max-height: 100%; 
             aspect-ratio: 4 / 3; 
@@ -37,7 +36,6 @@
 
         .hidden { display: none !important; }
         
-        /* Dev Menu Styling */
         #devMenu { 
             position: absolute; top: 10%; left: 10%; width: 80%; max-height: 80%;
             background: rgba(0,20,0,0.95); border: 2px solid var(--fnaf-green); 
@@ -51,6 +49,14 @@
         }
 
         .reset-btn { background: var(--fnaf-red); border-color: #f00; margin-top: 15px; width: 100%; }
+
+        /* Transparent Phone Overlay */
+        #phoneOverlay {
+            position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+            width: 90%; background: rgba(0,0,0,0.7); border: 1px solid #0f0;
+            z-index: 2000; padding: 10px; box-sizing: border-box;
+            display: flex; flex-direction: column; align-items: center;
+        }
     </style>
 </head>
 <body>
@@ -63,22 +69,20 @@
     
     <label>AI Mult:</label> <input type="number" id="aiMult" value="1" style="width:50px"><br><br>
     
-    <label>Force Night:</label>
-    <select onchange="forceNight(this.value)" style="background:#000; color:#0f0;">
-        <option value="">Select...</option>
-        <option value="1">Night 1</option>
-        <option value="2">Night 2</option>
-        <option value="6">Night 6</option>
-        <option value="7">Night 7</option>
-        <option value="8">Night 8</option>
-    </select>
+    <label style="color:cyan">SAVE EDITOR</label><br>
+    Night: <input type="number" id="saveInput" style="width:40px; background:#000; color:#0f0; border:1px solid #0f0;">
+    <button onclick="applySave()" style="border-color:cyan; color:cyan">APPLY</button>
+    <hr>
 
-    <br><br>
     <label><input type="checkbox" id="cheatMusic"> Infinite Music Box</label>
-    
     <button class="reset-btn" onclick="resetProgress()">RESET ALL PROGRESS</button>
     <br><br>
     <button onclick="toggleDev()">CLOSE MENU</button>
+</div>
+
+<div id="phoneOverlay" class="hidden">
+    <div id="phoneText" style="color: #0f0; font-size: 14px; text-align: center; margin-bottom: 10px;"></div>
+    <button id="phoneBtn" style="color: #0f0; border: 1px solid #0f0; background: #000; padding: 5px 20px;">NEXT</button>
 </div>
 
 <div id="menuUI">
@@ -121,22 +125,39 @@ let hour = 12; let hourTimer = 0; let musicBox = 100;
 let maskOn = false; let camOpen = false; let lightOn = false;
 let freddy = { pos: 0, ai: 0, lastMove: 0 };
 let foxy = { active: false, inHall: false, flashesNeeded: 5, flashCount: 0 };
+let isJumpscaring = false;
 
-function toggleDev() { document.getElementById('devMenu').classList.toggle('hidden'); }
+// --- PHONE DATA ---
+let phoneLines = [];
+let currentLineIndex = 0;
+const phoneData = {
+    1: ["Hello? Hello hello?", "Welcome to your new career as a security guard.", "Use the MASK if a Cube enters the room.", "Keep that MUSIC BOX wound up at all times!", "Good luck."],
+    2: ["Uh, hello? You're doing great!", "Foxy is active tonight. Use your LIGHT to scare him off.", "He doesn't like the light. It resets his system.", "Stay sharp."],
+    3: ["Hello! Quick tip: The animatronics are getting smarter.", "Check your cameras often for the Puppet.", "Don't let that music box run out!", "The mask doesn't work on everyone..."],
+    4: ["Things are getting tense.", "The animatronics are moving faster now.", "Don't keep the cameras open too long.", "They can sneak in while you're looking at the monitor."],
+    5: ["You're almost there!", "Tonight is aggressive.", "Keep that mask ready at a moment's notice.", "See you on the other side."],
+    6: ["Hey, what the fuck are you doing there?", "Didnt you get the memo? The place is on lockdown.", "Someone used the spare springlock suit in the employee only room.", "We had a spare. Someone used it.", "Whatever just listen complete your shift then we might move you over to the day shift.", "We dont have a guy to replace you yet but we're working on it."]
+};
 
-function resetProgress() {
-    if(confirm("Permanently wipe all save data?")) {
-        localStorage.clear();
-        unlockedNight = 1;
-        toggleDev();
-        initMenu();
-    }
+function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms); }
+
+function toggleDev() { 
+    document.getElementById('devMenu').classList.toggle('hidden'); 
+    document.getElementById('saveInput').value = unlockedNight;
 }
 
-function forceNight(n) {
-    if(!n) return;
-    toggleDev();
-    startNight(parseInt(n));
+function applySave() {
+    let val = parseInt(document.getElementById('saveInput').value);
+    localStorage.setItem('fnaf_save', val);
+    unlockedNight = val;
+    initMenu();
+}
+
+function resetProgress() {
+    if(confirm("Wipe all data?")) {
+        localStorage.clear(); unlockedNight = 1;
+        initMenu(); toggleDev();
+    }
 }
 
 function showCustomNight() {
@@ -145,14 +166,14 @@ function showCustomNight() {
 }
 
 function initMenu() {
-    state = "MENU";
+    state = "MENU"; isJumpscaring = false;
     document.getElementById('menuUI').classList.remove('hidden');
     document.getElementById('ui').classList.add('hidden');
     document.getElementById('customNightUI').classList.add('hidden');
+    document.getElementById('phoneOverlay').classList.add('hidden');
     
     let list = document.getElementById('nightList');
     list.innerHTML = "";
-    // Display available nights
     for(let i=1; i<=6; i++) {
         if(i <= unlockedNight) {
             let b = document.createElement('button');
@@ -161,53 +182,70 @@ function initMenu() {
             list.appendChild(b);
         }
     }
-    // Logic for Night 7 & 8 access
     if (unlockedNight >= 7) document.getElementById('btnNight7').classList.remove('hidden');
 }
 
 function startNight(n) {
-    currentNight = n;
-    hour = 12; hourTimer = 0; musicBox = 100;
+    currentNight = n; hour = 12; hourTimer = 0; musicBox = 100;
     maskOn = false; camOpen = false; lightOn = false;
-    freddy.pos = 0; foxy.inHall = false;
+    freddy.pos = 0; foxy.inHall = false; isJumpscaring = false;
     state = "OFFICE";
     
-    let multiplier = parseInt(document.getElementById('aiMult').value) || 1;
-
-    if(n == 7) {
-        freddy.ai = parseInt(document.getElementById('aiFreddy').value) * multiplier;
-        foxy.active = (freddy.ai > 0);
-    } else if(n == 8) {
-        freddy.ai = 0; foxy.active = true;
-    } else {
-        freddy.ai = (n * 2) * multiplier;
-        foxy.active = (n >= 2);
-    }
-
     document.getElementById('menuUI').classList.add('hidden');
     document.getElementById('customNightUI').classList.add('hidden');
     document.getElementById('ui').classList.remove('hidden');
+
+    let multiplier = parseInt(document.getElementById('aiMult').value) || 1;
+    freddy.ai = (n == 7) ? parseInt(document.getElementById('aiFreddy').value) * multiplier : (n * 2) * multiplier;
+    foxy.active = (n >= 2 || n == 8);
+
+    // 2-Second Phone Call Delay
+    if (phoneData[n]) {
+        setTimeout(() => { if(state === "OFFICE") showPhoneCall(n); }, 2000);
+    }
+}
+
+function showPhoneCall(n) {
+    phoneLines = phoneData[n];
+    currentLineIndex = 0;
+    document.getElementById('phoneOverlay').classList.remove('hidden');
+    updatePhoneText();
+}
+
+function updatePhoneText() {
+    document.getElementById('phoneText').innerText = phoneLines[currentLineIndex];
+    const btn = document.getElementById('phoneBtn');
+    if (currentLineIndex < phoneLines.length - 1) {
+        btn.innerText = "NEXT";
+        btn.onclick = () => { currentLineIndex++; updatePhoneText(); vibrate(10); };
+    } else {
+        btn.innerText = "EXIT";
+        btn.onclick = () => { document.getElementById('phoneOverlay').classList.add('hidden'); vibrate(20); };
+    }
+}
+
+function triggerJumpscare(name) {
+    if(isJumpscaring) return;
+    isJumpscaring = true;
+    document.getElementById('phoneOverlay').classList.add('hidden');
+    vibrate([500, 100, 500]);
+    setTimeout(() => { alert("JUMPSCARE: " + name); initMenu(); }, 1000);
 }
 
 function winNight() {
-    state = "MENU";
+    vibrate(200);
+    state = "WIN";
     if(currentNight < 7 && currentNight >= unlockedNight) {
         unlockedNight = currentNight + 1;
         localStorage.setItem('fnaf_save', unlockedNight);
     }
-    // Check for Night 8 unlock condition (Night 7 with 20 AI)
-    if(currentNight == 7 && freddy.ai >= 20) {
-        localStorage.setItem('fnaf_save', 8);
-        unlockedNight = 8;
-    }
-    alert("6 AM!");
-    initMenu();
+    setTimeout(() => { alert("6 AM!"); initMenu(); }, 3000);
 }
 
 function skipNight() { winNight(); }
 
 function update() {
-    if(state === "OFFICE") {
+    if(state === "OFFICE" && !isJumpscaring) {
         hourTimer++;
         if(hourTimer >= 3000) { 
             hourTimer = 0;
@@ -216,7 +254,7 @@ function update() {
         }
 
         if(!document.getElementById('cheatMusic').checked) musicBox -= 0.03;
-        if(musicBox <= 0) { alert("Game Over: The Puppet"); initMenu(); }
+        if(musicBox <= 0) triggerJumpscare("The Puppet");
 
         if(freddy.ai > 0 && Date.now() - freddy.lastMove > 4000) {
             if(Math.random() * 20 < freddy.ai) freddy.pos++;
@@ -224,14 +262,8 @@ function update() {
         }
 
         if(freddy.pos > 3) {
-            if(maskOn) { freddy.pos = 0; } 
-            else { alert("Jumpscare: Freddy"); initMenu(); }
-        }
-
-        if(foxy.active && !foxy.inHall && Math.random() < 0.003) {
-            foxy.inHall = true;
-            foxy.flashesNeeded = Math.floor(Math.random() * 17) + 3;
-            foxy.flashCount = 0;
+            if(maskOn) freddy.pos = 0;
+            else triggerJumpscare("Freddy");
         }
     }
     draw();
@@ -246,7 +278,6 @@ function draw() {
         if(lightOn) { ctx.fillStyle = "#111"; ctx.fillRect(200,100,400,400); }
         if(freddy.pos == 2 && lightOn) { ctx.fillStyle="brown"; ctx.fillRect(350,250,100,100); }
         if(freddy.pos == 3) { ctx.fillStyle="brown"; ctx.fillRect(100,50,600,500); }
-        if(foxy.inHall && lightOn) { ctx.fillStyle="red"; ctx.fillRect(380,280,40,40); }
 
         if(camOpen) {
             ctx.fillStyle = "rgba(0,0,40,0.95)"; ctx.fillRect(0,0,800,600);
@@ -258,29 +289,27 @@ function draw() {
 
         if(maskOn) { ctx.fillStyle = "rgba(40,0,0,0.3)"; ctx.fillRect(0,0,800,600); }
 
+        if(isJumpscaring) {
+            for(let i=0; i<500; i++) {
+                ctx.fillStyle = Math.random() > 0.5 ? "white" : "grey";
+                ctx.fillRect(Math.random()*800, Math.random()*600, 2, 2);
+            }
+        }
+
         ctx.fillStyle = "white"; ctx.font = "24px Courier";
         ctx.fillText(hour + " AM", 700, 40);
-        ctx.fillText("Night " + currentNight, 20, 40);
         ctx.fillText("Box: " + Math.floor(musicBox) + "%", 20, 570);
     }
 }
 
-// Touch Handling for Mobile
-document.getElementById('btnLight').addEventListener('pointerdown', (e) => { 
-    lightOn = true; 
-    if(foxy.inHall) {
-        foxy.flashCount++;
-        if(foxy.flashCount >= foxy.flashesNeeded) { foxy.inHall = false; }
-    }
-});
-document.getElementById('btnLight').addEventListener('pointerup', () => lightOn = false);
-document.getElementById('btnMask').onclick = () => { if(!camOpen) maskOn = !maskOn; };
-document.getElementById('btnCam').onclick = () => { if(!maskOn) camOpen = !camOpen; };
-document.getElementById('btnMusic').addEventListener('pointerdown', () => { musicBox = Math.min(100, musicBox + 6); });
+document.getElementById('btnLight').onpointerdown = () => { lightOn = true; vibrate(5); };
+document.getElementById('btnLight').onpointerup = () => lightOn = false;
+document.getElementById('btnMask').onclick = () => { if(!camOpen) maskOn = !maskOn; vibrate(20); };
+document.getElementById('btnCam').onclick = () => { if(!maskOn) camOpen = !camOpen; vibrate(20); };
+document.getElementById('btnMusic').onpointerdown = () => { musicBox = Math.min(100, musicBox + 6); vibrate(5); };
 
-// FIXED SERVICE WORKER REGISTRATION BELOW
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(err => console.log("SW error", err));
+  navigator.serviceWorker.register('sw.js');
 }
 
 initMenu();
