@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>FNaF 2: CUBES</title>
+    <link rel="manifest" href="manifest.json">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <style>
         :root { --fnaf-red: #800; --fnaf-green: #0f0; }
@@ -276,6 +277,11 @@ document.getElementById('btnLight').addEventListener('pointerup', () => lightOn 
 document.getElementById('btnMask').onclick = () => { if(!camOpen) maskOn = !maskOn; };
 document.getElementById('btnCam').onclick = () => { if(!maskOn) camOpen = !camOpen; };
 document.getElementById('btnMusic').addEventListener('pointerdown', () => { musicBox = Math.min(100, musicBox + 6); });
+
+// FIXED SERVICE WORKER REGISTRATION BELOW
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(err => console.log("SW error", err));
+}
 
 initMenu();
 update();
